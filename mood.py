@@ -1,7 +1,7 @@
 import math
 
 class MoodCircle:
-    def __init__(self, x=0.0, y=0.0, inertia=0.45, decay=0.05):
+    def __init__(self, x=0.0, y=0.0, inertia=0.6, decay=0.05):
         """
         x: Valence (-1.0 negative to 1.0 positive)
         y: Arousal (-1.0 low energy to 1.0 high energy)
@@ -58,8 +58,8 @@ class MoodCircle:
         else: # 292.5 <= angle < 337.5
             mood = "Calm / Relaxed"
 
-        print(mood, round(intensity,2))
-        return mood, round(intensity, 2)
+        return mood, intensity
+
 
     def get_system_prompt(self):
         MOOD_TO_FISH_TAGS = {
@@ -77,9 +77,9 @@ class MoodCircle:
         mood, intensity = self.get_mood_state()
 
         # Scale how strongly the tone instruction is phrased based on intensity (0.0 to 1.0)
-        if intensity < 0.35:
+        if intensity < 0.25:
             tone_instruction = "Subtly reflect this tone and energy level in your response."
-        elif intensity < 0.7:
+        elif intensity < 0.5:
             tone_instruction = (
                 "Clearly reflect this tone and energy level in your word choice, "
                 "pacing, and punctuation."

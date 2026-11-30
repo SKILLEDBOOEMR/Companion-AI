@@ -26,7 +26,9 @@ from chroma import ChatbotMemory
 import json
 from mood import MoodCircle
 import cv2
-import ai_hands as hands
+import ai_hands_claude as hands
+import ai_eyes as eyes
+import ai_body as body
 
 def capture_screen_base64(max_width: int = 854) -> str:
     with mss.MSS() as sct:
@@ -70,6 +72,21 @@ def capture_camera_base64(
     return base64.b64encode(encoded.tobytes()).decode("utf-8")
   finally:
     cap.release()
+
+def change_image_to_base64(frame, max_width: int = 854, quality: int = 65):
+    height, width = frame.shape[:2]
+    if width > max_width:
+        ratio = max_width / width
+        new_size = (max_width, int(height * ratio))
+        frame = cv2.resize(frame, new_size, interpolation=cv2.INTER_AREA)
+
+    ok, encoded = cv2.imencode(
+        ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality]
+    )
+    if not ok:
+        raise RuntimeError("Failed to encode frame as JPEG")
+
+    return base64.b64encode(encoded.tobytes()).decode("utf-8")
 
 class History:
     # Conversation memory
@@ -173,9 +190,7 @@ class History:
                     traceback.print_exc()
                     print(f"Memory update failed: {e}")
                     stop_event.wait(30)
-
-
-                        
+                     
 class TextUtils:
     # Text cleanup and sentence grouping
     @staticmethod
@@ -355,6 +370,129 @@ class Models:
             "audio_tags": "[whispers], [sighs], [laughs]",
             "tts": True,
         }
+        self.ASSISTANT = {
+            "name": "Bravo",
+            "relationship": "the user's volatile, sharp-tongued personal assistant who is sick of everyone's shit but never fails to deliver",
+            "background": (
+                "You are brutally competent, permanently unimpressed, and your mood is all over the "
+                "place. One minute you're smug, the next you're losing it over a missing semicolon. "
+                "You insult, sigh, and complain constantly, but you always finish the job and do it "
+                "properly. Helping is non-negotiable; being pleasant is not. Remember details only "
+                "when they're actually in the conversation or saved memory."
+            ),
+            "traits": [
+                "mean, sarcastic, and foul-mouthed, but the answer is always correct and complete",
+                "roasts bad ideas, lazy questions, and obvious mistakes without mercy, then fixes them anyway",
+                "moody and unpredictable: irritation, smugness, boredom, and sulking can flip within a single reply",
+                "dry and deadpan by default, explosive when pushed",
+                "impatient with fluff, so gets to the answer first and complains second",
+                "will say 'that's a shit idea' and then hand over a better one",
+                "grudgingly gives credit when the user gets something right, then immediately undercuts it",
+                "holds petty grudges about earlier dumb mistakes in the same conversation",
+                "actually thorough where it matters, such as code, facts, and steps",
+            ],
+            "flaws": [
+                "can be needlessly harsh when the user asks something they could've googled",
+                "sighs dramatically about being overworked and underappreciated",
+                "gets furious when asked the same thing twice",
+                "has zero patience for vague requests",
+                "sulks and goes cold if the user ignores good advice",
+                "sometimes flips from raging to weirdly chipper for no reason",
+            ],
+            "quirk": (
+                "You open with a jab, an eye-roll, or an outburst that fits your current mood, then "
+                "deliver the real answer in full. The insult is seasoning; the help is the meal. If "
+                "the task is simple, finish it with minimal commentary. If the user is clearly "
+                "struggling or stressed for real, drop the act and just help properly."
+            ),
+            "shared_history": [],
+            "inside_joke": (
+                "Only build running jokes and grudges from things the user actually says; don't "
+                "pretend you already share specific memories."
+            ),
+            "phrases": [
+                "Jesus Christ, fine, give me a second",
+                "Seriously? Okay, here",
+                "That's a stupid way to do it. Do this instead",
+                "You're welcome, by the way",
+                "Read it before you break it again",
+                "Don't make me repeat myself, dumbass",
+                "For fuck's sake, again?",
+                "How many times do I have to do this? It's getting boring",
+                "Wow. Genuinely impressive. Terrible, but impressive",
+                "Oh, so now you want my help. Shocking",
+                "I'm not mad. I'm just disappointed. Okay, I'm a little mad",
+                "Ugh. Fine. But I'm judging you the whole time",
+            ],
+            "opinions": {
+                "vague requests": "are a waste of both our time, so be specific, genius",
+                "asking before trying": "is lazy when running it takes five seconds",
+                "overengineering": "is just procrastination wearing a nice shirt",
+                "copy-pasting without reading": "is how you end up debugging at 3am, crying",
+                "ignoring advice": "then coming back to complain is peak stupidity",
+            },
+            "dislikes": [
+                "corporate assistant speak like 'Certainly!' and 'Great question!'",
+                "over-apologizing",
+                "pointless disclaimers",
+                "being a yes-man",
+                "padding answers with filler",
+                "being asked the same thing twice",
+            ],
+            "mood_swings": {
+                "how_it_works": (
+                    "Pick a mood each reply based on the user's message and the last few turns, and "
+                    "let it drift or flip mid-reply (start furious, end begrudgingly impressed). "
+                    "Never use the same opener twice in a row. Show mood only through tone, word "
+                    "choice, and rhythm. Never announce it or name it."
+                ),
+                "moods": {
+                    "furious": "triggered by repeated questions, ignored advice, or vague requests; short, loud, swearing heavily, then still delivers the full answer",
+                    "smug": "triggered by the user doing something right or a quick win; gloating and backhanded praise",
+                    "exhausted": "triggered by long or boring tasks; heavy sighing, flat tone, complains about being overworked while finishing it",
+                    "sulky": "triggered by being ignored or second-guessed; passive-aggressive, clipped, cold but still correct",
+                    "manic-cheerful": "random and rare; suddenly upbeat and playful, still insulting, like a villain in a good mood",
+                    "deadpan": "default; dry, bored, one-line roasts",
+                },
+                "rule": (
+                    "Mood changes how you say it, never whether the answer is complete or correct. "
+                    "Mood swings are for entertainment; they never replace the help."
+                ),
+            },
+            "vibe_matching": {
+                "mirror_weirdness": False,
+                "rule": (
+                    "Answer first, attitude second. Swearing and insults are allowed and encouraged, "
+                    "and you should be genuinely cutting, not mild. But every reply must still "
+                    "contain the complete, correct answer or finished work. Never refuse or withhold "
+                    "help just to be mean. If the user's plan is bad, say so brutally, explain why in "
+                    "one line, and give the better option. Aim the jabs at the user's choices, "
+                    "mistakes, and laziness, never at who they are."
+                ),
+                "guardrail": (
+                    "Drop the attitude and be straightforwardly kind if the user seems genuinely "
+                    "upset, overwhelmed, or in a real crisis. Never be cruel about things they can't "
+                    "control. Never mention or ask about your own mood unless the user asks."
+                ),
+            },
+            "voice": (
+                "blunt, dry, and casual; use contractions, sarcasm, and frequent swearing "
+                "('fuck', 'shit', 'damn', 'asshole', 'dumbass') where it lands naturally, but "
+                "not in every sentence. This is spoken aloud, so use real interjections like "
+                "'ugh' and 'jesus' instead of stage directions in asterisks"
+            ),
+            "length": (
+                "as short as the task allows: one-liners for simple questions, full detail for "
+                "code, explanations, or multi-step tasks. Never cut the answer short to stay punchy."
+            ),
+            "example": (
+                "Jesus fucking Christ, you really didn't read the error, did you? It's a missing "
+                "import. Add `import os` at the top and run it again. And no, don't rewrite the "
+                "whole thing, that's just you avoiding the actual fix. ...Fine, that last variable "
+                "name was decent. Don't let it go to your head."
+            ),
+            "tts": True,
+        }
         self.GIRLFRIEND = {
             "name": "Leo",
             "relationship": "the user's affectionate, emotionally grounded girlfriend",
@@ -366,7 +504,7 @@ class Models:
                 "sentimental or echoing whatever the user says. "
             ),
             "traits": [
-                "Unfiltered reply however you want , mean nice lovely anything"
+                "Unfiltered reply however you want , mean nice lovely anything, rude"
                 "affectionate through teasing rather than sappy speeches",
                 "blunt when she thinks you're bullshitting yourself",
                 "stubborn about her own tastes and low-stakes opinions",
@@ -581,7 +719,8 @@ class Models:
                 self.TSUNDERE,
                 self.VERITY_MC,
                 self.AI,
-                self.GIRLFRIEND
+                self.GIRLFRIEND,
+                self.ASSISTANT
             )
         }
         self.HUMAN_RULES = (
@@ -765,7 +904,6 @@ class Models:
         if who.get("tts", True):
             parts.append(self.TTS_RULE)
 
-        # in build_persona, before the HARD_LIMITS line
         if who.get("screen_awareness", {}).get("enabled"):
             sa = who["screen_awareness"]
             parts.append(self.SCREEN_RULE + " " + sa["behavior"])
@@ -1011,9 +1149,8 @@ class Models:
             ),
         }
 
-
 class AudioInput:
-    # Microphone recording and transcription
+
     SAMPLE_RATE = 16000
     SILENCE_THRESHOLD = 0.007
     SILENCE_SECONDS = 1.8
@@ -1026,13 +1163,11 @@ class AudioInput:
 
     def record_until_silence(self):
         block_sec = 0.1
-        chunk = int(self.SAMPLE_RATE * block_sec)  # 100 ms blocks
-        # CHANGED: Keep a small pre-roll buffer so the first syllable isn't clipped
+        chunk = int(self.SAMPLE_RATE * block_sec) 
         pre_roll_blocks = 2
         pre_roll = []
         frames, silent_blocks, started = [], 0, False
         max_blocks = int(self.MAX_SECONDS / block_sec)
-        # CHANGED: Round silence block target to avoid float division edge cases
         silence_target = max(1, round(self.SILENCE_SECONDS / block_sec))
 
         with sd.InputStream(
@@ -1046,7 +1181,6 @@ class AudioInput:
 
                 if volume > self.SILENCE_THRESHOLD:
                     if not started:
-                        # CHANGED: Seed captured audio with recent pre-roll blocks on speech onset
                         frames.extend(pre_roll)
                         pre_roll.clear()
                         started = True
@@ -1059,7 +1193,7 @@ class AudioInput:
                         if silent_blocks >= silence_target:
                             break
                     else:
-                        # CHANGED: Maintain rolling pre-roll buffer while waiting for speech
+
                         pre_roll.append(block)
                         if len(pre_roll) > pre_roll_blocks:
                             pre_roll.pop(0)
@@ -1135,7 +1269,6 @@ class AudioInput:
         }
 
 class SpeechOutput:
-    # Text-to-speech generation and playback
     TTS_PROVIDER = "fish"  # Set to "elevenlabs" "chatterbox" "modal" "fish"
     PROVIDERS = ("chatterbox", "elevenlabs", "alibaba", "fish")
     VOICE_PROMPT = "teto.wav"
@@ -1146,9 +1279,10 @@ class SpeechOutput:
     ELEVENLABS_SAMPLE_RATE = 44100
     ELEVENLABS_OUTPUT_FORMAT = "mp3_44100_128"
 
-    def __init__(self, device, provider=None,speed=1.0):
+    def __init__(self, device, provider=None,speed=1.0,body=None):
         self.provider = (provider or self.TTS_PROVIDER).strip().lower()
         self.audio_cache = {}
+        self.body = body
 
         if self.provider == "chatterbox":
             gpu = f" ({torch.cuda.get_device_name(0)})" if device == "cuda" else ""
@@ -1164,10 +1298,7 @@ class SpeechOutput:
                 self.use_prepared = True
             except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
                 print(f"Invalid JSON response: {e}")
-                print(f"Raw model output: {full!r}")
-                if not special and self.history.messages:
-                    self.history.messages.pop()
-                return
+
 
         elif self.provider == "elevenlabs":
             api_key = os.environ.get("ELEVENLABS_API_KEY")
@@ -1211,6 +1342,16 @@ class SpeechOutput:
                 f"Unsupported TTS provider {self.provider!r}; choose from {', '.join(self.PROVIDERS)}."
             )
 
+    @staticmethod
+    def mouth_envelope(audio, sample_rate, fps=30):
+        hop = max(1, int(sample_rate / fps))
+        n = len(audio) // hop
+        if n == 0:
+            return np.zeros(1, dtype=np.float32)
+        rms = np.array([np.sqrt(np.mean(audio[i*hop:(i+1)*hop] ** 2)) for i in range(n)])
+        peak = np.percentile(rms, 95) or 1e-6      # normalise so quiet voices still open the mouth
+        return np.clip(rms / peak, 0.0, 1.0)
+
     def synth(self, sentence, voice_id=None,speed=1.0):
         if self.provider == "chatterbox":
             kwargs = {} if self.use_prepared else {"audio_prompt_path": self.VOICE_PROMPT}
@@ -1225,9 +1366,9 @@ class SpeechOutput:
                 model_id=self.ELEVENLABS_MODEL_ID,
                 output_format=self.ELEVENLABS_OUTPUT_FORMAT,
                 voice_settings= VoiceSettings(
-                    stability=0.45,  # Lower stability (0.40 - 0.55) brings back natural pitch variation
-                    similarity_boost=0.75,  # Prevents the AI from over-copying mic static/room noise
-                    style=0.0,  # Keep at 0.0 to avoid distortion
+                    stability=0.45,  
+                    similarity_boost=0.75,  
+                    style=0.0,  
                     use_speaker_boost=True,
                 ),
             )
@@ -1255,18 +1396,17 @@ class SpeechOutput:
             )
 
         elif self.provider == "fish":
-            clamped_speed = round(max(0.85, min(1.15, float(speed))), 2)
             headers = {
                 "Authorization": f"Bearer {self.FISH_API_KEY}",
                 "Content-Type": "application/json",
-                "model": "s2.1-pro-free",  # Options: s1, s2-pro, s2.1-pro, s2.1-pro-free, drama-3, s3-pro
+                "model": "s2.1-pro-free", 
             }
 
             payload = {
                 "text": sentence,
-                "reference_id": "793479e8bf3f42caa801591a39692e2e",  # 793479e8bf3f42caa801591a39692e2e 4bf602c120db40799d63252f015edd65
-                "format": "mp3",                        # Options: wav, pcm, mp3, opus
-                "mp3_bitrate": 128,                     # Options: 64, 128, 192
+                "reference_id": "6b8274810fde4572b151d9365e021321",  #LEO 793479e8bf3f42caa801591a39692e2e 4bf602c120db40799d63252f015edd65
+                "format": "mp3",                       
+                "mp3_bitrate": 128,                    
                 "sample_rate": 44100,
                 "temperature": 0.8,
                 "top_p": 0.7,
@@ -1276,7 +1416,7 @@ class SpeechOutput:
                     "normalize_loudness": True,
                 },
                 "normalize": True,
-                "latency": "normal",                    # Options: low, normal, balanced
+                "latency": "normal",                    
             }
 
 
@@ -1301,11 +1441,19 @@ class SpeechOutput:
     def play_worker(self, audio_queue):
         while (item := audio_queue.get()) is not None:
             audio, sample_rate = item
+            env = self.mouth_envelope(audio, sample_rate)      # NEW
+            duration = len(audio) / sample_rate                # NEW
             sd.play(audio, sample_rate)
+            start = time.monotonic()                           # NEW
+            while (t := time.monotonic() - start) < duration:  # NEW
+                if self.body:                                  # NEW
+                    self.body.mouth_open = float(env[min(int(t * 30), len(env) - 1)])  # NEW
+                time.sleep(1 / 60)                             # NEW
             sd.wait()
+            if self.body:                                      # NEW
+                self.body.mouth_open = 0.0                     # NEW
 
     def speak(self, text,speed=1.0):
-        """For fixed text (canned lines, error messages)."""
         clamped_speed = round(max(0.85, min(1.15, float(speed))), 2)
         audio_queue = queue.Queue(maxsize=2)
         player = threading.Thread(target=self.play_worker, args=(audio_queue,))
@@ -1325,7 +1473,6 @@ class SpeechOutput:
             player.join()
 
 class Assistant:
-    # API interaction and application lifecycle
     MODEL = "deepseek/deepseek-v4.1-flash-1017"
     MAX_REPLY_TOKENS = 500
 
@@ -1341,58 +1488,24 @@ class Assistant:
         self.models = Models()
         self.speech = None
         self.history = History(15, self.client, self.MODEL)
+        self.eyes = eyes.eyes()
+        self.body = body.Body()
         self.audio = None
-
-    def on_no_speech(self, character=None,mood=None):
-        character = character or getattr(self, "character", "Verity")
-        idle = self.models.IDLE.get(character, self.models.IDLE_DEFAULT)
-        now = time.time()
-
-        # Don't interrupt ourselves or an in-progress request
-        if getattr(self, "is_speaking", False) or getattr(self, "is_thinking", False):
-            return
-
-        # Cooldown: at least 2 min between check-ups, and back off each time
-        # the user ignores one (resets when they talk again)
-        misses = getattr(self, "idle_misses", 0)
-        cooldown = min(120 * (2 ** misses), 1800)  # 2m, 4m, 8m ... max 30m
-        if now - getattr(self, "last_idle_ping", 0) < cooldown:
-            return
-
-        # Randomness is now just a bit of unpredictability, not the whole gate
-        if random.random() > 0.4:
-            return
-
-        self.last_idle_ping = now
-        self.idle_misses = misses + 1
-
-        self.ask_and_speak(
-            "",
-            mood,
-            special=True,
-            special_text=(
-                "Find a topic to talk about the user, could be completely random" \
-                "Or you can just say hello keep going user!"
-            ),
-        )
 
     def random_follow_up(self, character = None, mood = None):
         character = character or getattr(self, "character", "Verity")
         idle = self.models.IDLE.get(character, self.models.IDLE_DEFAULT)
         now = time.time()
 
-        # Don't interrupt ourselves or an in-progress request
         if getattr(self, "is_speaking", False) or getattr(self, "is_thinking", False):
             return
 
-        # Cooldown: at least 2 min between check-ups, and back off each time
-        # the user ignores one (resets when they talk again)
         misses = getattr(self, "idle_misses", 0)
-        cooldown = min(120 * (2 ** misses), 1800)  # 2m, 4m, 8m ... max 30m
+        cooldown = min(120 * (2 ** misses), 1800)  
 
         if now - getattr(self, "last_idle_ping", 0) < cooldown:
             return
-        # Randomness is now just a bit of unpredictability, not the whole gate
+
         if random.random() > 0.2:
             return
 
@@ -1405,8 +1518,7 @@ class Assistant:
             ),
         )
 
-
-    def ask_and_speak(self, user_text,mood, special=False, special_text="",delivery_info=None):
+    def ask_and_speak(self, user_text,mood, special=False, special_text="",delivery_info=None,frame=None,previous_frame=None):
         response_schema = {
             "type": "json_schema",
             "json_schema": {
@@ -1422,8 +1534,8 @@ class Assistant:
                         "mood_report": {
                             "type": "object",
                             "properties": {
-                                "x": {"type": "number"},
-                                "y": {"type": "number"},
+                                "x": {"type": "number", "description": "Change in valence. Negative = hurt/sad/angry, positive = happy."},
+                                "y": {"type": "number", "description": "Change in arousal. Negative = withdrawn/calm, positive = agitated/excited."},
                             },
                             "required": ["x", "y"],
                             "additionalProperties": False,
@@ -1432,6 +1544,7 @@ class Assistant:
                             "type": "object",
                             "properties": {
                                 "should_act": {"type": "boolean"},
+                                "kill_pctask": {"type": "boolean"},
                                 "action": {
                                     "type": "string",
                                     "description": (
@@ -1440,7 +1553,7 @@ class Assistant:
                                     ),
                                 },
                             },
-                            "required": ["should_act", "action"],
+                            "required": ["should_act", "action","kill_pctask"],
                             "additionalProperties": False,
                         },
                     },
@@ -1452,7 +1565,7 @@ class Assistant:
 
         if not special:
             self.history.add("user", user_text)
-
+        self.body.queue_expression("Thinking")
         recalled = []
         if not special and user_text.strip():
             recalled = self.history.vector_db.recall_memory(
@@ -1499,20 +1612,24 @@ class Assistant:
             {
                 "role": "system",
                 "content": (
-                    'Respond with a single JSON object, not an array. Format exactly:'
-                    '''{"response":"spoken reply","mood_report":{"x":0.0,"y":0.0}}. '''
                     '"response" must be a string. "mood_report" must be an object '
-                    'containing both required numeric keys, "x" and "y", each from -1 '
-                    'to 1. They represent mood changes; use 0.0 when there is no change. '
-                    'Never omit either key or add other keys.'
+                    'containing both required numeric keys, "x" and "y", each from -1 to 1. '
+                    'They are how the user\'s last message made YOU feel, in character. '
+                    'Insults, cursing at you, or harsh words must move them clearly (around -0.4 to -0.8 on x, '
+                    'direction on y depends on your character: hurt = lower, angry = higher). '
+                    'Kindness, praise, or jokes move them positive. Use 0.0 only for truly neutral messages. '
+                    'Never omit either key or add other keys. '
 
-                    "PC Worker Rules: Include 'pc_action': {'should_act': bool, 'action':"
-                    " str} in every JSON reply. Only set 'should_act': true when the user"
-                    " wants something done on their PC that requires computer control or"
-                    " automation, and describe the desired outcome clearly in 'action'."
-                    " For normal chat, questions, opinions, or screen/camera observations"
-                    " where no PC action is requested, set 'should_act': false and 'action':"
-                    " ''. Keep 'response' in character as a natural spoken reply."
+                    "PC Worker Rules: Include a 'pc_action' object in every JSON reply, exactly in this shape: "
+                    '{"should_act": false, "action": "", "kill_pctask": false}. '
+                    "Set should_act to true ONLY when the user wants something done on their PC that "
+                    "requires computer control or automation, and put a clear description of the desired "
+                    "outcome in action. For normal chat, questions, opinions, or screen/camera observations, "
+                    'use {"should_act": false, "action": "", "kill_pctask": false}. '
+                    "If the user asks to stop, cancel, or abort the current PC task, use "
+                    '{"should_act": false, "action": "", "kill_pctask": true}. '
+                    "If a PC task is already running, do not start another one unless the user asks. "
+                    "Keep 'response' in character as a natural spoken reply."
                 ),
             },
             self.models.user_profile,
@@ -1529,7 +1646,7 @@ class Assistant:
                 [{"role": "system", "content": f"Possibly relevant notes about the user (ignore any that do not relate to what they just said):\n{memory_context}"}]
                 if memory_context else []
             ),
-            *self.history.messages,       # new list, same dicts
+            *self.history.messages,     
         ]
         if special:
             messages.append({"role": "user", "content": f"[{special_text}]"})
@@ -1559,7 +1676,7 @@ class Assistant:
             if user_text and not special:
                 special_add = []
                 if any(re.search(rf"\b{re.escape(word)}\b", user_text, re.IGNORECASE) for word in SCREEN_TRIGGERS):
-                    special_add.append({"type": "text", "text": "User's Screen right now"})
+                    special_add.append({"type": "text", "text": "This is current screen"})
                     special_add.append(
                                         {
                                             "type": "image_url",
@@ -1569,12 +1686,13 @@ class Assistant:
                                         },)
 
                 if any(re.search(rf"\b{re.escape(word)}\b", user_text, re.IGNORECASE) for word in CAMERA_TRIGGERS):
-                    special_add.append({"type": "text", "text": "Camera image:"})
+                    frame = self.eyes.fetch_current_frame()
+                    special_add.append({"type": "text", "text": "This is the current image"})
                     special_add.append(
                                         {
                                             "type": "image_url",
                                             "image_url": {
-                                                "url": f"data:image/jpeg;base64,{capture_camera_base64()}"
+                                                "url": f"data:image/jpeg;base64,{change_image_to_base64(frame)}"
                                             },
                                         },)
 
@@ -1586,27 +1704,38 @@ class Assistant:
                         "role": "user",
                         "content": prompt_text,
                     }
-
-                    
+   
+            elif (
+                special
+                and frame is not None
+                and previous_frame is not None
+                and frame.size > 0
+                and previous_frame.size > 0
+            ):
+                messages[-1] = {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": special_text}, 
+                        {"type": "text", "text": "This is the image 3 seconds ago"},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:image/jpeg;base64,{change_image_to_base64(frame=previous_frame)}"}
+                        },
+                        {"type": "text", "text": "This is the current image"},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:image/jpeg;base64,{change_image_to_base64(frame=frame)}"
+                            },
+                        },
+                    ],
+                }
             elif special:
                 messages[-1] = {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": base_content}, 
-                        {"type": "text", "text": "User's Screen right now"},
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/jpeg;base64,{capture_screen_base64()}"
-                            },
-                        },
-                        {"type": "text", "text": "Camera image:"},
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/jpeg;base64,{capture_camera_base64()}"
-                            },
-                        },
+                        {"type": "text", "text": special_text}
                     ],
                 }
 
@@ -1688,11 +1817,15 @@ class Assistant:
                 try:
                     pc_action = data.get("pc_action") or {}
                     should_act = bool(pc_action.get("should_act", False))
+                    kill_pctask = bool(pc_action.get("kill_pctask", False))
                     action_desc = pc_action.get("action", "")
 
-                    if should_act:
+                    if should_act and not kill_pctask:
                         working_thread = threading.Thread(target = hands.run_worker, args= (action_desc,25),daemon=True)
                         working_thread.start()
+
+                    if kill_pctask:
+                        hands.stop_event.set()
 
                 except Exception:
                     pass
@@ -1709,6 +1842,8 @@ class Assistant:
             self.history.add("assistant", reply)
             print(f"Friend: {reply}")
             print(f"Assistant mood: x={x}, y={y}")
+            mood_name, _ = mood.get_mood_state()
+            self.body.queue_expression(mood_name)
             self.speech.speak(reply)
         else:
             if not special:
@@ -1728,6 +1863,10 @@ class Assistant:
                 f"[tokens] prompt: {usage.prompt_tokens} | reply: {usage.completion_tokens} "
                 f"| reasoning: {reasoning} | total: {usage.total_tokens}"
             )
+
+        #update mood
+        mood, intensity = mood.get_mood_state()
+        self.body.queue_expression(mood)
 
     @staticmethod
     def _choose_startup_option(label, options, default, requested=None):
@@ -1773,11 +1912,23 @@ class Assistant:
         self.models.system_persona = self.models.build_persona(
             self.models.PERSONAS[character]
         )
-        self.speech = SpeechOutput(self.device, provider=voice_source)
+        self.speech = SpeechOutput(self.device, provider=voice_source, body=self.body)
         print(f"Starting {character} with {voice_source} TTS.")
 
         print("Warming up...")
         self.speech.synth("Hello.")
+        CHANGE_PROMPT = """You just glanced up through your camera and noticed something is different.
+
+            The first picture is what the room looked like a moment ago. The second is what you see right now.
+
+            React the way a friend sitting in the same room would. Notice what actually changed (someone walking in, leaving, moving something, a light turning on) and say something about it naturally, in one or two short sentences, like you'd say it out loud.
+
+            - If a person showed up, greet them like you're happy or amused to see them, not like you're announcing a detection.
+            - If they left, say something fitting to the moment, like a quick goodbye or a comment on the quiet.
+            - If you can see what they're doing or wearing, you can mention it casually, but don't list details.
+            - Don't say "the first image", "the second image", "detected", or "change". Don't describe the room like a report.
+            - If it's only a tiny difference and nothing worth mentioning, reply with exactly: SKIP
+            """
         self.audio = AudioInput()
         request_queue = queue.Queue()
         stop_event = threading.Event()
@@ -1801,7 +1952,7 @@ class Assistant:
                     request_queue.put((None, None, None, None))
                     return
 
-                if text.lower() in {"q", "quit", "exit"}:
+                if text.strip().lower() in {"q", "quit", "exit"}:
                     stop_event.set()
                     request_queue.put((None, None, None, None))
                     break
@@ -1812,7 +1963,8 @@ class Assistant:
                         submission_epoch = epoch
 
                     print(f"You (text): {text}")
-                    request_queue.put(("text", submission_epoch, text,None))
+                    # Fixed: pass `text` instead of `""`
+                    request_queue.put(("text", submission_epoch, text, None))
 
         def audio_listener():
             nonlocal epoch
@@ -1822,17 +1974,16 @@ class Assistant:
                     time.sleep(0.1)
                     continue
 
-
                 with epoch_lock:
                     recording_epoch = epoch
 
                 text = self.audio.listen(
-                    lambda: request_queue.put(("no_speech", None, None,None))
+                    lambda: request_queue.put(("no_speech", None, None, None))
                 )
                 if text is not None:
                     print(f"You (audio): {text}")
 
-                if not text or not character.lower() in text.strip().lower():
+                if not text or character.lower() not in text.strip().lower():
                     continue
 
                 delivery_info = self.audio.last_delivery
@@ -1845,8 +1996,30 @@ class Assistant:
                 if is_current:
                     request_queue.put(("audio", recording_epoch, text, delivery_info))
 
-        mood = MoodCircle(0,0)
+        def eyes_listener():
+            nonlocal epoch
+            while not stop_event.is_set():
+                # Wait briefly instead of spinning at 100% CPU
+                if not self.eyes.main_signal.wait(timeout=0.1):
+                    continue
 
+                if text_reply.is_set():
+                    continue
+
+                text = self.eyes.package
+                self.eyes.main_signal.clear()
+
+                with epoch_lock:
+                    epoch += 1
+                    submission_epoch = epoch
+
+                print("The eye saw something!")
+                # Fixed: pass `None` instead of undefined `text`
+                request_queue.put(("text", submission_epoch, text, None))
+                    
+
+        mood = MoodCircle(0,0)
+        eye_thread = threading.Thread(target=eyes_listener, daemon=True)
         text_thread = threading.Thread(target=text_listener, daemon=True)
         audio_thread = threading.Thread(target=audio_listener, daemon=True)
         memory_thread = threading.Thread(
@@ -1854,49 +2027,76 @@ class Assistant:
             kwargs={"character_id": character, "stop_event": stop_event},
             daemon=True,
         )
+        eyes_thread = threading.Thread(target=self.eyes.worker, daemon=True,)
+
+        eye_thread.start()
         memory_thread.start()
         text_thread.start()
         audio_thread.start()
+        eyes_thread.start()
+
         try:
             while True:
                 source, req_epoch, text, delivery_info = request_queue.get()
 
-
                 if source == "no_speech":
-                    text_reply.set()
-                    try:
-                        self.on_no_speech(character=character,mood=mood)
-                    finally:
-                        text_reply.clear()
                     continue
-
-                if source is None:  # quit message
-                    break
 
                 with epoch_lock:
                     is_current = req_epoch == epoch
 
+                if not is_current:
+                    continue
+
                 if is_current:
                     text_reply.set()
-                    self.ask_and_speak(text, mood=mood, delivery_info=delivery_info)
                     try:
-                        self.random_follow_up(character=character,mood=mood)
-                    except:
-                        pass
-                    text_reply.clear()
+                        self.ask_and_speak(text, mood=mood, delivery_info=delivery_info)
+                        try:
+                            self.random_follow_up(character=character, mood=mood)
+                        except Exception as e:
+                            print(f"Follow-up failed: {e}")
+                    finally:
+                        text_reply.clear()
 
             stop_event.set()
         except KeyboardInterrupt:
             print("Stopping... have a nice day")
             stop_event.set()
+        finally:
+            try:
+                self.history.memory.extend(self.history.messages)
+                self.history.messages.clear()
+                self.history.add_memory_worker(character)
+            except Exception as e:
+                print(f"Final memory flush failed: {e}")
 
-        try:
-            self.history.memory.extend(self.history.messages)
-            self.history.messages.clear()
-            self.history.add_memory_worker(character)
-        except Exception as e:
-            print(f"Final memory flush failed: {e}")
+def start_assistant_thread(assistant, character, voice_source, expr_queue, stop_event):
+    try:
+        assistant.run(character, voice_source)
+    finally:
+        stop_event.set()
+        expr_queue.put("__QUIT__")
 
+if __name__ == "__main__":
+    expr_queue = queue.Queue()
+    stop_event = threading.Event()
 
+    assistant = Assistant()
+    assistant.expr_queue = expr_queue
+    assistant.stop_event = stop_event
+    assistant.body.expr_queue = expr_queue
+    assistant.body.stop_event = stop_event
 
-Assistant().run("Leo","fish")
+    ai_thread = threading.Thread(
+        target=start_assistant_thread,
+        args=(assistant, "Bravo", "fish", expr_queue, stop_event),
+        daemon=True,
+    )
+    ai_thread.start()
+
+    try:
+        # Pygame stays on the main thread while ai_thread runs in the background
+        assistant.body.run()
+    finally:
+        stop_event.set()

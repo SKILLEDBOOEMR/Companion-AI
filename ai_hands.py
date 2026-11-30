@@ -76,21 +76,20 @@ def capture_screen_base64(percentage_resize: float = 0.7, monitor: int = 1, last
         img = img.resize((int(img.width * percentage_resize),
                           int(img.height * percentage_resize)))
 
-        #To show where the AI clicked
-        x, y = pyautogui.position()
-        now = ImageDraw.Draw(img)
-        x = max(0, min(img.width - 1, int(x)))
-        y = max(0, min(img.height - 1, int(y)))
-        now.ellipse((x - 8, y - 8, x + 8, y + 8), outline="green", width=3)
-        now.text((x + 10, y - 10),"Your current Mouse")
+        draw = ImageDraw.Draw(img)
 
+        mx, my = pyautogui.position()
+        x = int((mx - mon["left"]) * percentage_resize)
+        y = int((my - mon["top"]) * percentage_resize)
+        x = max(0, min(img.width - 1, x))
+        y = max(0, min(img.height - 1, y))
+        draw.ellipse((x - 6, y - 6, x + 6, y + 6), outline="green", width=2)
 
+        # Last click: 0-1000 units -> resized image pixels
         if last_click:
-            d = ImageDraw.Draw(img)
-            x = max(0, min(img.width - 1, int(last_click[0])))
-            y = max(0, min(img.height - 1, int(last_click[1])))
-            d.ellipse((x - 8, y - 8, x + 8, y + 8), outline="red", width=3)
-            d.text((x + 10, y - 10),"where you clicked")
+            x = int(last_click[0] / percentage_resize * img.width)
+            y = int(last_click[1] / percentage_resize * img.height)
+            draw.ellipse((x - 6, y - 6, x + 6, y + 6), outline="red", width=2)
 
         buffer = io.BytesIO()
         img.save(buffer, format="JPEG", quality=80)

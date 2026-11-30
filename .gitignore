@@ -2,7 +2,7 @@
 .vscode/
 chroma_db/
 virtu/
-modal/
+.modal/
 __pycache__/
 ZONOS3-Mini/
 *.wav
@@ -13,3 +13,17 @@ ModelfileRocky
 persona_builder.py
 teto.wav
 test_kokoclone
+build/
+dist/
+modal/
+ZONOS3-Mini/
+ai_hands
+ai.spec
+calib.png
+*.spec
+*.jpg
+*.mp3
+*.zip
+test.py
+
+
