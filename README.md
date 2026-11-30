@@ -101,4 +101,4 @@ The bottom of `chroma.py` currently executes a database record deletion routine 
 
 ## License
 
-This project is distributed under the terms of the [MIT License](LICENSE).
+no license im a bum
