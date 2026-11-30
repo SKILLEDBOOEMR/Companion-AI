@@ -1,4 +1,4 @@
-# AI Desktop Companion and Autonomous Voice Agent / LEO!
+# AI Desktop Companion and Autonomous Voice Agent / Bravo!
 
 [![Watch the demo](https://img.youtube.com/vi/CYvLVCcrKNY/hqdefault.jpg)](https://www.youtube.com/watch?v=CYvLVCcrKNY)
 
