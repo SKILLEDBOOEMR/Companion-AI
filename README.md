@@ -1,5 +1,7 @@
 # AI Desktop Companion and Autonomous Voice Agent / LEO!
 
+[![Video Title](https://youtube.com)]([https://youtube.com](https://youtu.be/CYvLVCcrKNY))
+
 A real time, multimodal voice and text AI desktop companion implemented in Python. By integrating low latency speech to text, expressive text to speech, a two dimensional valence arousal mood engine, persistent vector memory, visual context awareness (screen and webcam), and autonomous graphical user interface (GUI) control, this system facilitates natural conversational interaction while executing tasks directly on the host machine.
 
 ## Key Features
